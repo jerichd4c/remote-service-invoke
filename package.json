@@ -1,0 +1,16 @@
+{
+  "name": "remote-service-invoke",
+  "version": "1.0.0",
+  "description": "Remote Service Invoke: SDL contract -> generated client proxies + reflection-based server",
+  "scripts": {
+    "compile": "node compiler/rsic.js contracts/operations.sdl --out generated",
+    "server": "node server/index.js",
+    "client": "node client/index.js",
+    "test": "node --test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "engines": { "node": ">=20" }
+}

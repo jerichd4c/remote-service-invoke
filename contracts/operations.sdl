@@ -1,0 +1,12 @@
+@host:localhost
+    @port:2000
+    @class Operaciones
+        @method
+            Sumar(int x, int y) : integer
+            Restar(int x, int y) : integer
+    @endClass
+    @class Message
+        @method
+            showMessage(m)
+    @endClass
+@endHost
