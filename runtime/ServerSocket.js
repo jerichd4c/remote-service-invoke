@@ -10,11 +10,13 @@ import {
 } from "./protocol.js";
 
 // Servidor del diagrama: recibe solicitudes, las procesa con toProcess()
-// y responde. En la Fase 2 toProcess() sólo hace eco.
+// (reflexión sobre los Business Objects registrados) y responde.
 export class ServerSocket {
-  constructor({ host = "localhost", port = 2000 } = {}) {
+  // objects: { NombreDeClase: instanciaDelBusinessObject, ... }
+  constructor({ host = "localhost", port = 2000, objects = {} } = {}) {
     this.host = host;
     this.port = port;
+    this.objects = new Map(Object.entries(objects)); // registro: nombre -> instancia
     this.server = null;
     this.connections = new Set();
   }
@@ -24,7 +26,10 @@ export class ServerSocket {
     return new Promise((resolve, reject) => {
       this.server = net.createServer((socket) => this.#handleConnection(socket));
       this.server.once("error", reject); // ej. EADDRINUSE: el puerto ya está ocupado
-      this.server.listen(this.port, this.host, resolve);
+      this.server.listen(this.port, this.host, () => {
+        this.port = this.server.address().port; // por si se pidió el puerto 0 (aleatorio)
+        resolve();
+      });
     });
   }
 
@@ -40,9 +45,36 @@ export class ServerSocket {
     });
   }
 
-  // Fase 2: eco. En la Fase 3 aquí va la reflexión sobre los Business Objects.
-  async toProcess(request) {
-    return { echo: request };
+  // Reflexión: con los nombres que llegan como texto se busca el objeto y el
+  // método en tiempo de ejecución, y se invoca con los params.
+  async toProcess({ nameObject, nameMethod, params }) {
+    // 1. Buscar el objeto en el registro (un Map: "toString" o "__proto__" no existen ahí)
+    const target = this.objects.get(nameObject);
+    if (!target) {
+      throw new RsiError(ErrorCodes.OBJECT_NOT_FOUND, `No existe el objeto '${nameObject}'`);
+    }
+
+    // 2. Buscar el método: sólo los declarados en la propia clase del B.O,
+    //    nunca "constructor" ni lo heredado de Object (toString, __proto__, ...)
+    const prototype = Object.getPrototypeOf(target);
+    const method = prototype[nameMethod];
+    if (nameMethod === "constructor" || !Object.hasOwn(prototype, nameMethod) || typeof method !== "function") {
+      throw new RsiError(
+        ErrorCodes.METHOD_NOT_FOUND,
+        `La clase '${nameObject}' no tiene el método '${nameMethod}'`,
+      );
+    }
+
+    // 3. Revisar la cantidad de parámetros (los tipos se validan contra el SDL en la Fase 6)
+    if (params.length !== method.length) {
+      throw new RsiError(
+        ErrorCodes.INVALID_PARAMS,
+        `'${nameMethod}' espera ${method.length} parámetro(s) y recibió ${params.length}`,
+      );
+    }
+
+    // 4. Invocar: equivale a target.Sumar(3, 4)
+    return method.apply(target, params);
   }
 
   #handleConnection(socket) {

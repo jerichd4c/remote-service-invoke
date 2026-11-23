@@ -1,35 +1,32 @@
-import { SocketClient } from "../runtime/SocketClient.js";
+import { ProxyOperaciones } from "../generated/client/ProxyOperaciones.js";
+import { ProxyMessage } from "../generated/client/ProxyMessage.js";
 
-// Fase 2: se usa SocketClient directo para probar la red.
-// En la Fase 3 esto se reemplaza por `new ProxyOperaciones()`.
-const client = new SocketClient({ host: "localhost", port: 2000 });
+// El cliente usa los proxies como si fueran objetos locales.
+const cli = new ProxyOperaciones();
+const msg = new ProxyMessage();
 
 try {
-  await client.connect();
-  console.log("[client] conectado");
+  console.log("Sumar(3, 4)   =", await cli.Sumar(3, 4));
+  console.log("Restar(10, 4) =", await cli.Restar(10, 4));
+  console.log("showMessage   =", await msg.showMessage("Hola desde el cliente"));
 
-  // 1. Una solicitud
-  const r1 = await client.send({ nameObject: "Operaciones", nameMethod: "Sumar", params: [3, 4] });
-  console.log("[client] respuesta 1:", JSON.stringify(r1));
+  // Errores esperados: el servidor responde con un código y el proxy lanza una excepción
+  const casosDeError = [
+    ["Sumar con 1 parámetro", () => cli.send({ nameObject: "Operaciones", nameMethod: "Sumar", params: [3] })],
+    ["Multiplicar(2, 3)", () => cli.send({ nameObject: "Operaciones", nameMethod: "Multiplicar", params: [2, 3] })],
+    ["Calculadora.Sumar(1, 2)", () => cli.send({ nameObject: "Calculadora", nameMethod: "Sumar", params: [1, 2] })],
+  ];
 
-  // 2. Dos solicitudes a la vez: cada respuesta llega a su Promise gracias al id
-  const [r2, r3] = await Promise.all([
-    client.send({ nameObject: "Operaciones", nameMethod: "Restar", params: [10, 4] }),
-    client.send({ nameObject: "Message", nameMethod: "showMessage", params: ["hola"] }),
-  ]);
-  console.log("[client] respuesta 2:", JSON.stringify(r2));
-  console.log("[client] respuesta 3:", JSON.stringify(r3));
-
-  // 3. Solicitud inválida: el servidor responde INVALID_REQUEST y se lanza una excepción
-  try {
-    await client.send({ nameObject: "Operaciones", nameMethod: "Sumar", params: "no es array" });
-  } catch (e) {
-    console.log(`[client] error esperado -> ${e.code}: ${e.message}`);
+  for (const [nombre, llamada] of casosDeError) {
+    try {
+      await llamada();
+    } catch (e) {
+      console.log(`${nombre} -> ${e.code}: ${e.message}`);
+    }
   }
 } catch (e) {
   console.error(`[client] ${e.code ?? "ERROR"}: ${e.message}`);
   process.exitCode = 1;
 } finally {
-  await client.disconnect();
-  console.log("[client] desconectado");
+  await Promise.all([cli.disconnect(), msg.disconnect()]);
 }
