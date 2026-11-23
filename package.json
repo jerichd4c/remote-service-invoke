@@ -4,8 +4,11 @@
   "description": "Remote Service Invoke: SDL contract -> generated client proxies + reflection-based server",
   "scripts": {
     "compile": "node compiler/rsic.js contracts/operations.sdl --out generated",
+    "preserver": "npm run compile --silent",
     "server": "node server/index.js",
+    "preclient": "npm run compile --silent",
     "client": "node client/index.js",
+    "pretest": "npm run compile --silent",
     "test": "node --test"
   },
   "keywords": [],

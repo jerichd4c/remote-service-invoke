@@ -2,3 +2,6 @@ node_modules/
 .env
 *.log
 README.md
+
+# Código generado por el compilador (npm run compile)
+generated/
