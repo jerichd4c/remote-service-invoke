@@ -7,4 +7,11 @@ export class Operaciones {
   Restar(x, y) {
     return x - y;
   }
+
+  Dividir(x, y) {
+    if (y === 0) {
+      throw new Error("No se puede dividir por cero");
+    }
+    return x / y;
+  }
 }

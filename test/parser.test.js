@@ -27,6 +27,7 @@ describe("SDL válido", () => {
           methods: [
             { name: "Sumar", params: [{ name: "x", type: "int" }, { name: "y", type: "int" }], returns: "int" },
             { name: "Restar", params: [{ name: "x", type: "int" }, { name: "y", type: "int" }], returns: "int" },
+            { name: "Dividir", params: [{ name: "x", type: "int" }, { name: "y", type: "int" }], returns: "float" },
           ],
         },
         {

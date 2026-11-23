@@ -4,6 +4,7 @@
         @method
             Sumar(int x, int y) : integer
             Restar(int x, int y) : integer
+            Dividir(int x, int y) : float
     @endClass
     @class Message
         @method
