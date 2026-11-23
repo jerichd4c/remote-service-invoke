@@ -112,7 +112,8 @@ export function parseSdl(text) {
         }
         break;
       }
-    case "end":
+
+      case "end":
         fail(`no puede haber contenido después de '@endHost': '${line}'`);
     }
   }
