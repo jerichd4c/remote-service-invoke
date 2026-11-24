@@ -66,11 +66,11 @@ Si el método no retorna nada (por ejemplo `showMessage`), la respuesta es `"res
 | Código | Cuándo ocurre | `id` en la respuesta |
 |---|---|---|
 | `PARSE_ERROR` | La línea recibida no es JSON válido | `null` (no se pudo leer) |
-| `INVALID_REQUEST` | Es JSON, pero falta un campo o tiene un tipo incorrecto | el `id` si se pudo leer, si no `null` |
+| `INVALID_REQUEST` | Es JSON, pero falta un campo o tiene un tipo incorrecto. También si la línea supera el tamaño máximo (ver regla 7) | el `id` si se pudo leer, si no `null` |
 | `OBJECT_NOT_FOUND` | `nameObject` no es una clase del SDL | el de la solicitud |
 | `METHOD_NOT_FOUND` | `nameMethod` no es un método de esa clase en el SDL | el de la solicitud |
 | `INVALID_PARAMS` | La cantidad o el tipo de los `params` no coincide con el SDL | el de la solicitud |
-| `INTERNAL_ERROR` | El Business Object lanzó una excepción | el de la solicitud |
+| `INTERNAL_ERROR` | El Business Object lanzó una excepción, o devolvió un valor que no cumple el tipo de retorno del SDL | el de la solicitud |
 
 ### Los genera el cliente (no viajan por la red)
 
@@ -94,19 +94,29 @@ try {
 | Tipo en el SDL | Valor JSON aceptado | Validación |
 |---|---|---|
 | `int`, `integer` | número entero | `Number.isInteger(v)` |
-| `float`, `number` | número | `typeof v === "number"` |
+| `float`, `number` | número finito | `typeof v === "number" && Number.isFinite(v)` |
 | `string` | string | `typeof v === "string"` |
 | `bool`, `boolean` | `true` / `false` | `typeof v === "boolean"` |
+| `void` (sólo como retorno) | `null` | el método no retorna nada |
 | sin tipo (ej. `showMessage(m)`) | cualquier valor JSON | no se valida |
+
+El servidor valida los tipos en los dos sentidos:
+
+- **Parámetros:** antes de invocar el método. Si no cumplen el SDL, responde `INVALID_PARAMS` y el Business Object no se ejecuta.
+- **Resultado:** después de invocar el método. Si el Business Object devuelve algo que no cumple el tipo de retorno, responde `INTERNAL_ERROR`, porque el error es del servidor y no del cliente.
+
+`null` no es un `int` ni un `float`. Por eso `cli.Sumar(3)`, que el proxy envía como `"params":[3,null]`, se rechaza con `INVALID_PARAMS`.
 
 ## 6. Reglas de comportamiento
 
 1. **Una respuesta por solicitud.** El servidor responde exactamente una vez a cada solicitud que tenga un `id` válido.
 2. **El orden no está garantizado.** El servidor puede responder en un orden distinto al de llegada. El cliente empareja cada respuesta con su solicitud usando el `id`.
-3. **Un error no cierra la conexión.** Tras un `PARSE_ERROR`, un `METHOD_NOT_FOUND` o cualquier otro error, el servidor responde con el error y sigue atendiendo esa conexión.
-4. **Sólo se puede invocar lo declarado en el SDL.** La reflexión no acepta clases o métodos fuera del contrato, ni nombres internos de JavaScript como `constructor` o `__proto__`.
+3. **Un error no cierra la conexión.** Tras un `PARSE_ERROR`, un `METHOD_NOT_FOUND` o cualquier otro error, el servidor responde con el error y sigue atendiendo esa conexión. La única excepción es un mensaje demasiado grande (regla 7).
+4. **Sólo se puede invocar lo declarado en el SDL.** La reflexión no acepta clases o métodos fuera del contrato, ni nombres internos de JavaScript como `constructor` o `__proto__`. Si un Business Object tiene métodos que no están en el SDL, no se pueden invocar desde la red.
 5. **Líneas vacías.** El receptor ignora las líneas vacías.
 6. **Cierre.** El cliente cierra la conexión con `disconnect()`. Si la conexión se cae, el cliente rechaza todas las solicitudes pendientes con `CONNECTION_ERROR`.
+7. **Tamaño máximo.** Una línea no puede superar 1.000.000 caracteres. Si los supera, o si llegan más datos que eso sin un `\n`, el servidor responde `INVALID_REQUEST` con `id: null` y cierra la conexión. Sin este límite, un cliente podría llenar la memoria del servidor enviando datos sin terminar nunca la línea.
+8. **Contrato al arrancar.** El servidor revisa al iniciar que cada clase y método del SDL exista en los Business Objects registrados, con la misma cantidad de parámetros. Si falta algo, no arranca.
 
 ## 7. Ejemplo de una sesión completa
 

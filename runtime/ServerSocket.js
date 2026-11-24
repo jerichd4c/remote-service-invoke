@@ -3,6 +3,9 @@ import {
   encode,
   createLineDecoder,
   validateRequest,
+  validateParams,
+  matchesType,
+  describeValue,
   successResponse,
   errorResponse,
   RsiError,
@@ -12,18 +15,25 @@ import {
 // Servidor del diagrama: recibe solicitudes, las procesa con toProcess()
 // (reflexión sobre los Business Objects registrados) y responde.
 export class ServerSocket {
-  // objects: { NombreDeClase: instanciaDelBusinessObject, ... }
-  constructor({ host = "localhost", port = 2000, objects = {} } = {}) {
+  // objects:  { NombreDeClase: instanciaDelBusinessObject, ... }
+  // contract: el contrato del SDL (generated/server/config.js). Si se pasa, el servidor
+  //           sólo acepta lo declarado ahí y valida los tipos de params y resultados.
+  // maxMessageLength: tamaño máximo de una línea; si se supera, se cierra la conexión.
+  constructor({ host = "localhost", port = 2000, objects = {}, contract = null, maxMessageLength = 1_000_000 } = {}) {
     this.host = host;
     this.port = port;
     this.objects = new Map(Object.entries(objects)); // registro: nombre -> instancia
+    this.contract = contract;
+    this.maxMessageLength = maxMessageLength;
     this.server = null;
     this.connections = new Set();
   }
 
-  // Empieza a escuchar en host:port.
-  connect() {
-    return new Promise((resolve, reject) => {
+  // Revisa el contrato y empieza a escuchar en host:port.
+  async connect() {
+    this.#checkContract(); // si los B.O no cumplen el SDL, el servidor no arranca
+
+    await new Promise((resolve, reject) => {
       this.server = net.createServer((socket) => this.#handleConnection(socket));
       this.server.once("error", reject); // ej. EADDRINUSE: el puerto ya está ocupado
       this.server.listen(this.port, this.host, () => {
@@ -48,6 +58,9 @@ export class ServerSocket {
   // Reflexión: con los nombres que llegan como texto se busca el objeto y el
   // método en tiempo de ejecución, y se invoca con los params.
   async toProcess({ nameObject, nameMethod, params }) {
+    // 0. Con contrato: sólo se acepta lo declarado en el SDL, con los tipos correctos
+    const methodContract = this.contract ? this.#lookupContract(nameObject, nameMethod, params) : null;
+
     // 1. Buscar el objeto en el registro (un Map: "toString" o "__proto__" no existen ahí)
     const target = this.objects.get(nameObject);
     if (!target) {
@@ -65,7 +78,7 @@ export class ServerSocket {
       );
     }
 
-    // 3. Revisar la cantidad de parámetros (los tipos se validan contra el SDL en la Fase 6)
+    // 3. Revisar la cantidad de parámetros
     if (params.length !== method.length) {
       throw new RsiError(
         ErrorCodes.INVALID_PARAMS,
@@ -74,7 +87,67 @@ export class ServerSocket {
     }
 
     // 4. Invocar: equivale a target.Sumar(3, 4)
-    return method.apply(target, params);
+    const result = await method.apply(target, params);
+
+    // 5. Con contrato: el resultado también tiene que cumplir el tipo de retorno del SDL
+    if (methodContract && !matchesType(methodContract.returns, result)) {
+      throw new RsiError(
+        ErrorCodes.INTERNAL_ERROR,
+        `'${nameObject}.${nameMethod}' devolvió ${describeValue(result)} y el SDL dice que retorna ${methodContract.returns}`,
+      );
+    }
+    return result;
+  }
+
+  // Busca la firma del método en el contrato y valida los params contra ella.
+  #lookupContract(nameObject, nameMethod, params) {
+    // Object.hasOwn: el contrato es un objeto común, y "toString" existe en él por herencia
+    const classContract = Object.hasOwn(this.contract, nameObject) ? this.contract[nameObject] : null;
+    if (!classContract) {
+      throw new RsiError(ErrorCodes.OBJECT_NOT_FOUND, `No existe el objeto '${nameObject}'`);
+    }
+
+    const methodContract = Object.hasOwn(classContract, nameMethod) ? classContract[nameMethod] : null;
+    if (!methodContract) {
+      throw new RsiError(
+        ErrorCodes.METHOD_NOT_FOUND,
+        `La clase '${nameObject}' no tiene el método '${nameMethod}'`,
+      );
+    }
+
+    const problem = validateParams(nameMethod, methodContract, params);
+    if (problem) throw new RsiError(ErrorCodes.INVALID_PARAMS, problem);
+
+    return methodContract;
+  }
+
+  // Al arrancar: cada clase y método del SDL tiene que existir en los B.O registrados.
+  #checkContract() {
+    if (!this.contract) return;
+    const problems = [];
+
+    for (const [className, methods] of Object.entries(this.contract)) {
+      const target = this.objects.get(className);
+      if (!target) {
+        problems.push(`la clase '${className}' del SDL no tiene un Business Object registrado`);
+        continue;
+      }
+      const prototype = Object.getPrototypeOf(target);
+      for (const [methodName, { params }] of Object.entries(methods)) {
+        const method = Object.hasOwn(prototype, methodName) ? prototype[methodName] : undefined;
+        if (typeof method !== "function") {
+          problems.push(`'${className}.${methodName}' está en el SDL pero no en el Business Object`);
+        } else if (method.length !== params.length) {
+          problems.push(
+            `'${className}.${methodName}' recibe ${method.length} parámetro(s) en el B.O y ${params.length} en el SDL`,
+          );
+        }
+      }
+    }
+
+    if (problems.length > 0) {
+      throw new Error(`Los Business Objects no cumplen el contrato:\n  - ${problems.join("\n  - ")}`);
+    }
   }
 
   #handleConnection(socket) {
@@ -83,10 +156,23 @@ export class ServerSocket {
     socket.setEncoding("utf8");
     console.log(`[server] cliente conectado ${label}`);
 
-    socket.on("data", createLineDecoder(async (line) => {
+    const onLine = async (line) => {
       const response = await this.#handleLine(line);
-      if (!socket.destroyed) socket.write(encode(response));
-    }));
+      if (socket.writable) socket.write(encode(response));
+    };
+
+    // Mensaje demasiado grande: se avisa con un error y se cierra la conexión
+    const onOverflow = () => {
+      if (!socket.writable) return;
+      console.error(`[server] ${label} superó ${this.maxMessageLength} caracteres en un mensaje: se cierra la conexión`);
+      socket.end(encode(errorResponse(
+        null,
+        ErrorCodes.INVALID_REQUEST,
+        `El mensaje supera el máximo de ${this.maxMessageLength} caracteres`,
+      )));
+    };
+
+    socket.on("data", createLineDecoder(onLine, { maxLength: this.maxMessageLength, onOverflow }));
 
     socket.on("error", (err) => console.error(`[server] error en ${label}: ${err.message}`));
 

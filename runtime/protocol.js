@@ -29,17 +29,64 @@ export function encode(message) {
 
 // Framing: TCP entrega trozos de texto arbitrarios. Esta función acumula los
 // trozos y llama a onLine(linea) cada vez que se completa una línea.
-export function createLineDecoder(onLine) {
+// Si una línea supera maxLength caracteres, se descarta y se llama a onOverflow()
+// (así un cliente no puede llenar la memoria mandando datos sin '\n').
+export function createLineDecoder(onLine, { maxLength = Infinity, onOverflow = () => {} } = {}) {
   let buffer = "";
   return (chunk) => {
     buffer += chunk;
     let index;
     while ((index = buffer.indexOf("\n")) !== -1) {
+      if (index > maxLength) {
+        buffer = "";
+        onOverflow();
+        return;
+      }
       const line = buffer.slice(0, index).trim(); // trim también quita un \r final
       buffer = buffer.slice(index + 1);
       if (line) onLine(line); // las líneas vacías se ignoran
     }
+    if (buffer.length > maxLength) {
+      buffer = "";
+      onOverflow();
+    }
   };
+}
+
+// Validación contra los tipos del SDL (ya normalizados por el parser).
+// type null = sin tipo en el SDL = acepta cualquier valor.
+const TYPE_CHECKS = {
+  int: (value) => Number.isInteger(value),
+  float: (value) => typeof value === "number" && Number.isFinite(value),
+  string: (value) => typeof value === "string",
+  bool: (value) => typeof value === "boolean",
+  void: (value) => value === undefined || value === null,
+};
+
+export function matchesType(type, value) {
+  if (type === null) return true;
+  return TYPE_CHECKS[type]?.(value) ?? false;
+}
+
+// Texto para mostrar un valor en un mensaje de error: null, "hola", 1.5, undefined...
+export function describeValue(value) {
+  return value === undefined ? "undefined" : JSON.stringify(value) ?? String(value);
+}
+
+// Revisa los params contra la firma del SDL. Retorna un texto con el problema, o null si están bien.
+//   methodContract: { params: [{ name: "x", type: "int" }, ...], returns: "int" }
+export function validateParams(methodName, methodContract, params) {
+  const expected = methodContract.params;
+  if (params.length !== expected.length) {
+    return `'${methodName}' espera ${expected.length} parámetro(s) y recibió ${params.length}`;
+  }
+  for (let i = 0; i < expected.length; i++) {
+    const { name, type } = expected[i];
+    if (!matchesType(type, params[i])) {
+      return `El parámetro '${name}' de '${methodName}' debe ser ${type} y se recibió ${describeValue(params[i])}`;
+    }
+  }
+  return null;
 }
 
 // Revisa la forma de una solicitud. Retorna un texto con el problema, o null si está bien.
