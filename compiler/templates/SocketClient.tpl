@@ -1,10 +1,16 @@
+{{HEADER}}
+
 import net from "node:net";
-import { encode, createLineDecoder, RsiError, ErrorCodes } from "./protocol.js";
+import { encode, createLineDecoder, RsiError, ErrorCodes } from {{PROTOCOL_IMPORT}};
+
+// Dirección del servidor declarada en el SDL (@host / @port)
+export const SDL_HOST = {{HOST}};
+export const SDL_PORT = {{PORT}};
 
 // Clase base del cliente. Sólo sabe de red: conectar, enviar y recibir.
-// Los proxies (ProxyOperaciones, ProxyMessage) heredarán de esta clase.
+// Los proxies generados (Proxy<Clase> y ProxyCli) heredan de esta clase.
 export class SocketClient {
-  constructor({ host = "localhost", port = 2000, timeout = 5000 } = {}) {
+  constructor({ host = SDL_HOST, port = SDL_PORT, timeout = 5000 } = {}) {
     this.host = host;
     this.port = port;
     this.timeout = timeout;

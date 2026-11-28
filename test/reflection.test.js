@@ -1,6 +1,6 @@
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { ServerSocket } from "../runtime/ServerSocket.js";
+import { ServerSocket } from "../generated/server/ServerSocket.js";
 import { ErrorCodes } from "../runtime/protocol.js";
 import { Operaciones } from "../server/bo/Operaciones.js";
 import { Message } from "../server/bo/Message.js";
@@ -28,7 +28,7 @@ async function rejectsWith(promise, code) {
 }
 
 describe("toProcess (reflexión, sin red)", () => {
-  const server = new ServerSocket({ objects });
+  const server = new ServerSocket({ objects, contract: null }); // sin contrato: sólo reflexión
   const call = (nameObject, nameMethod, params) => server.toProcess({ nameObject, nameMethod, params });
 
   test("invoca el método del B.O y retorna su resultado", async () => {
@@ -61,7 +61,7 @@ describe("toProcess (reflexión, sin red)", () => {
 });
 
 describe("de punta a punta (proxy -> red -> servidor -> B.O)", () => {
-  const server = new ServerSocket({ host: "localhost", port: 0, objects }); // puerto 0 = uno libre al azar
+  const server = new ServerSocket({ host: "localhost", port: 0, objects, contract: null }); // puerto 0 = uno libre al azar
   let cli;
 
   before(async () => {

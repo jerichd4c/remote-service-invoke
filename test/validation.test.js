@@ -2,10 +2,9 @@ import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
 import net from "node:net";
 import { matchesType, validateParams, createLineDecoder, ErrorCodes } from "../runtime/protocol.js";
-import { ServerSocket } from "../runtime/ServerSocket.js";
+import { ServerSocket, SDL_CONTRACT as contract } from "../generated/server/ServerSocket.js";
 import { Operaciones } from "../server/bo/Operaciones.js";
 import { Message } from "../server/bo/Message.js";
-import { contract } from "../generated/server/config.js";
 import { ProxyOperaciones } from "../generated/client/ProxyOperaciones.js";
 
 // Comprueba que una Promise falle con un código del protocolo (y opcionalmente un mensaje)

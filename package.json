@@ -5,7 +5,7 @@
   "scripts": {
     "compile": "node compiler/rsic.js contracts/operations.sdl --out generated",
     "preserver": "npm run compile --silent",
-    "server": "node server/index.js",
+    "server": "node generated/server/main.js",
     "preclient": "npm run compile --silent",
     "client": "node client/index.js",
     "pretest": "npm run compile --silent",

@@ -1,3 +1,5 @@
+{{HEADER}}
+
 import net from "node:net";
 import {
   encode,
@@ -10,16 +12,27 @@ import {
   errorResponse,
   RsiError,
   ErrorCodes,
-} from "./protocol.js";
+} from {{PROTOCOL_IMPORT}};
+
+// Datos del SDL: dónde escuchar y qué se puede invocar (clases, métodos y tipos)
+export const SDL_HOST = {{HOST}};
+export const SDL_PORT = {{PORT}};
+export const SDL_CONTRACT = {{CONTRACT}};
 
 // Servidor del diagrama: recibe solicitudes, las procesa con toProcess()
 // (reflexión sobre los Business Objects registrados) y responde.
 export class ServerSocket {
   // objects:  { NombreDeClase: instanciaDelBusinessObject, ... }
-  // contract: el contrato del SDL (generated/server/config.js). Si se pasa, el servidor
-  //           sólo acepta lo declarado ahí y valida los tipos de params y resultados.
+  // contract: por defecto el del SDL. Con contrato, el servidor sólo acepta lo declarado
+  //           ahí y valida los tipos de params y resultados. Con null, no valida contra el SDL.
   // maxMessageLength: tamaño máximo de una línea; si se supera, se cierra la conexión.
-  constructor({ host = "localhost", port = 2000, objects = {}, contract = null, maxMessageLength = 1_000_000 } = {}) {
+  constructor({
+    host = SDL_HOST,
+    port = SDL_PORT,
+    objects = {},
+    contract = SDL_CONTRACT,
+    maxMessageLength = 1_000_000,
+  } = {}) {
     this.host = host;
     this.port = port;
     this.objects = new Map(Object.entries(objects)); // registro: nombre -> instancia
