@@ -1,0 +1,18 @@
+# Servicio bancario: cuentas, movimientos y auditoría.
+# Muestra float, void y errores de negocio (saldo insuficiente, cuenta inexistente).
+@host:localhost
+    @port:2002
+    @class Cuentas
+        @method
+            abrir(string titular, float saldoInicial) : int
+            depositar(int cuenta, float monto) : float
+            retirar(int cuenta, float monto) : float
+            transferir(int origen, int destino, float monto) : void
+            saldo(int cuenta) : float
+    @endClass
+    @class Auditoria
+        @method
+            movimientos(int cuenta)
+            totalOperaciones() : int
+    @endClass
+@endHost

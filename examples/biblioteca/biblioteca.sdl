@@ -1,0 +1,17 @@
+# Servicio de biblioteca: catálogo de libros y préstamos.
+# El estado (los libros) vive en el servidor y lo comparten todos los clientes.
+@host:localhost
+    @port:2001
+    @class Libros
+        @method
+            agregar(string titulo, string autor) : int
+            buscarPorAutor(string autor)
+            disponibles() : int
+    @endClass
+    @class Prestamos
+        @method
+            prestar(int libroId, string socio) : bool
+            devolver(int libroId) : bool
+            prestadosA(string socio)
+    @endClass
+@endHost

@@ -1,0 +1,17 @@
+# Servicio de utilidades sin estado: texto y conversión de unidades.
+# Usa los cuatro tipos del SDL: string, int, bool y float.
+@host:localhost
+    @port:2003
+    @class Texto
+        @method
+            mayusculas(string s) : string
+            invertir(string s) : string
+            contarPalabras(string s) : int
+            esPalindromo(string s) : bool
+    @endClass
+    @class Conversor
+        @method
+            celsiusAFahrenheit(float c) : float
+            kilometrosAMillas(float km) : float
+    @endClass
+@endHost

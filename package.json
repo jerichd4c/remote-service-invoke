@@ -9,7 +9,16 @@
     "preclient": "npm run compile --silent",
     "client": "node client/index.js",
     "pretest": "npm run compile --silent",
-    "test": "node --test"
+    "test": "node --test",
+    "biblioteca:compile": "node compiler/rsic.js examples/biblioteca/biblioteca.sdl --out examples/biblioteca/generated --bo examples/biblioteca/bo",
+    "biblioteca:server": "npm run biblioteca:compile --silent && node examples/biblioteca/generated/server/main.js",
+    "biblioteca:client": "npm run biblioteca:compile --silent && node examples/biblioteca/client.js",
+    "banco:compile": "node compiler/rsic.js examples/banco/banco.sdl --out examples/banco/generated --bo examples/banco/bo",
+    "banco:server": "npm run banco:compile --silent && node examples/banco/generated/server/main.js",
+    "banco:client": "npm run banco:compile --silent && node examples/banco/client.js",
+    "texto:compile": "node compiler/rsic.js examples/texto/texto.sdl --out examples/texto/generated --bo examples/texto/bo",
+    "texto:server": "npm run texto:compile --silent && node examples/texto/generated/server/main.js",
+    "texto:client": "npm run texto:compile --silent && node examples/texto/client.js"
   },
   "keywords": [],
   "author": "",
